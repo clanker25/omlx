@@ -1,0 +1,173 @@
+{% import "components/ui.html" as ui %}
+                <!-- Context tab -->
+                <div x-show="benchTab === 'context'" x-cloak>
+                <div>
+                    <!-- Header -->
+                    <div class="mb-8">
+                        <div class="flex items-center gap-1"><h3 class="text-2xl font-semibold tracking-tight text-neutral-900">{{ t('ctx_bench.heading') }}</h3>{{ ui.hint(t('ctx_bench.description')) }}</div>
+                    </div>
+
+                    <!-- Configuration Card -->
+                    <div class="card overflow-hidden mb-6">
+                        <div class="card__head">
+                            <div class="flex items-center gap-3">
+                                <i data-lucide="settings-2" class="w-4 h-4 text-neutral-500"></i>
+                                <span class="eyebrow">{{ t('ctx_bench.config.section_label') }}</span>
+                            </div>
+                        </div>
+
+                        <div class="px-6 py-5 space-y-5">
+                            <!-- Model Selector -->
+                            <div>
+                                <label class="block text-sm font-medium text-neutral-900 mb-2">{{ t('ctx_bench.config.model') }}</label>
+                                <select x-model="ctxBenchModelId"
+                                        @change="ctxBenchClampTarget()"
+                                        :disabled="ctxBenchRunning"
+                                        class="field w-full max-w-md">
+                                    <option value="">{{ t('ctx_bench.config.model_placeholder') }}</option>
+                                    <template x-for="m in models.filter(m => m.model_type === 'llm' || m.model_type === 'vlm' || !m.model_type)" :key="m.id">
+                                        <option :value="m.id" x-text="m.id + ' (' + (m.estimated_size ? (m.estimated_size / 1073741824).toFixed(1) + ' GB' : 'unknown') + ')'"></option>
+                                    </template>
+                                </select>
+                                <p x-show="benchGpuPowerLimit(ctxBenchModelId)" x-cloak class="text-xs text-amber-700 mt-1.5"
+                                   x-text="window.t('bench.config.gpu_power_limit_note').replace('{watts}', () => benchGpuPowerLimit(ctxBenchModelId))"></p>
+                            </div>
+
+                            <!-- Target context window -->
+                            <div>
+                                <div class="flex items-center gap-1 mb-2"><label class=" text-sm font-medium text-neutral-900">{{ t('ctx_bench.config.target') }}</label>{{ ui.hint(t('ctx_bench.config.target_hint')) }}</div>
+                                <div class="segmented">
+                                    <template x-for="t in ctxBenchTargetOptions()" :key="t">
+                                        <button
+                                            @click="ctxBenchTarget = t"
+                                            :disabled="ctxBenchRunning"
+                                            :class="ctxBenchTarget === t ? 'segmented__item--active' : ''"
+                                            class="segmented__item"
+                                            x-text="(t / 1024) + 'k'"></button>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Prefill priority (mirrors the global setting) -->
+                            <div>
+                                <div class="flex items-center gap-1 mb-2"><label class=" text-sm font-medium text-neutral-900">{{ t('settings.resource.prefill_priority.label') }}</label>{{ ui.hint(t('ctx_bench.config.priority_hint')) }}</div>
+                                <div class="segmented segmented--sm w-fit">
+                                    <button
+                                        @click="saveCtxBenchPriority('context')"
+                                        :disabled="ctxBenchRunning"
+                                        :class="globalSettings.scheduler.prefill_priority !== 'speed' ? 'segmented__item--active' : ''"
+                                        class="segmented__item inline-flex items-center gap-1.5 disabled:opacity-50">
+                                        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                                        {{ t('settings.resource.prefill_priority.max_context') }}
+                                    </button>
+                                    <button
+                                        @click="saveCtxBenchPriority('speed')"
+                                        :disabled="ctxBenchRunning"
+                                        :class="globalSettings.scheduler.prefill_priority === 'speed' ? 'segmented__item--active' : ''"
+                                        class="segmented__item inline-flex items-center gap-1.5 disabled:opacity-50">
+                                        <i data-lucide="gauge" class="w-3.5 h-3.5"></i>
+                                        {{ t('settings.resource.prefill_priority.speed') }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Warning callout -->
+                            <div class="bg-amber-50 border border-amber-200 rounded-xl px-5 py-4">
+                                <div class="flex items-start gap-3">
+                                    <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5"></i>
+                                    <div class="text-sm text-amber-700 space-y-1">
+                                        <p class="font-semibold">{{ t('ctx_bench.warning.title') }}</p>
+                                        <p>{{ t('ctx_bench.warning.long_time') }}</p>
+                                        <p>{{ t('ctx_bench.warning.unload') }}</p>
+                                        <p>{{ t('ctx_bench.warning.autoapply') }}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Start button -->
+                            <div class="flex justify-end">
+                                <button @click="requestBenchConfirm('context')"
+                                        :disabled="ctxBenchRunning || !ctxBenchModelId"
+                                        class="btn btn--primary">
+                                    <i data-lucide="play"></i>
+                                    {{ t('ctx_bench.start') }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Progress Section -->
+                    <div x-show="ctxBenchRunning" x-cloak class="card overflow-hidden mb-6">
+                        <div class="px-4 sm:px-6 py-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+                                <span class="text-sm font-medium text-neutral-900" x-text="ctxBenchProgress?.message || window.t('ctx_bench.progress.starting')"></span>
+                                <div class="flex items-center gap-3">
+                                    <span class="text-sm text-neutral-500" x-text="(ctxBenchProgress?.progress ?? 0).toFixed(0) + '%'"></span>
+                                    <button @click="cancelContextBenchmark()"
+                                            class="btn btn--sm btn--primary">
+                                        <i data-lucide="square"></i>
+                                        {{ t('ctx_bench.progress.cancel') }}
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="meter w-full">
+                                <div class="meter__fill"
+                                     :style="'width: ' + (ctxBenchProgress?.progress ?? 0) + '%'"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Error -->
+                    <div x-show="ctxBenchError" x-cloak class="bg-red-50 border border-red-200 rounded-2xl px-6 py-4 mb-6">
+                        <div class="flex items-center gap-2 text-red-700">
+                            <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                            <span class="text-sm font-medium" x-text="ctxBenchError"></span>
+                        </div>
+                    </div>
+
+                    <!-- Result Card -->
+                    <div x-show="ctxBenchResult" x-cloak class="card overflow-hidden mb-6">
+                        <div class="card__head">
+                            <div class="flex items-center gap-3">
+                                <i data-lucide="ruler" class="w-4 h-4 text-neutral-500"></i>
+                                <span class="eyebrow">{{ t('ctx_bench.result.section_label') }}</span>
+                            </div>
+                            <span class="text-xs text-neutral-500" x-text="ctxBenchResult?.model_id"></span>
+                        </div>
+                        <div class="px-6 py-5">
+                            <div class="flex items-baseline gap-2 mb-4">
+                                <span class="text-2xl font-semibold tracking-tight text-neutral-900"
+                                      x-text="(ctxBenchResult?.applied_tokens ?? 0).toLocaleString()"></span>
+                                <span class="text-sm text-neutral-500">{{ t('ctx_bench.result.tokens_label') }}</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2 text-sm">
+                                <div class="flex justify-between gap-4">
+                                    <span class="text-neutral-500">{{ t('ctx_bench.result.measured') }}</span>
+                                    <span class="font-medium text-neutral-900" x-text="(ctxBenchResult?.measured_tokens ?? 0).toLocaleString()"></span>
+                                </div>
+                                <div class="flex justify-between gap-4">
+                                    <span class="text-neutral-500">{{ t('ctx_bench.result.verified') }}</span>
+                                    <span class="font-medium text-neutral-900" x-text="(ctxBenchResult?.verified_tokens ?? 0).toLocaleString()"></span>
+                                </div>
+                                <div class="flex justify-between gap-4">
+                                    <span class="text-neutral-500">{{ t('ctx_bench.result.prefill_tps') }}</span>
+                                    <span class="font-medium text-neutral-900"
+                                          x-text="ctxBenchResult?.prefill_tps ? ctxBenchResult.prefill_tps.toLocaleString() + ' tok/s' : '—'"></span>
+                                </div>
+                                <div class="flex justify-between gap-4">
+                                    <span class="text-neutral-500">{{ t('ctx_bench.result.capped_by') }}</span>
+                                    <span class="font-medium text-neutral-900" x-text="ctxBenchCappedByLabel()"></span>
+                                </div>
+                                <div class="flex justify-between gap-4">
+                                    <span class="text-neutral-500">{{ t('ctx_bench.result.duration') }}</span>
+                                    <span class="font-medium text-neutral-900" x-text="(ctxBenchResult?.duration_s ?? 0) + 's'"></span>
+                                </div>
+                            </div>
+                            <div class="mt-4 pt-4 border-t border-neutral-200 text-xs text-neutral-500 space-y-1">
+                                <p x-show="ctxBenchResult?.applied">{{ t('ctx_bench.result.applied_note') }}</p>
+                                <p>{{ t('ctx_bench.result.snapshot_note') }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                </div>

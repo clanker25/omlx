@@ -1,0 +1,480 @@
+    <nav class="w-full py-5 px-6 md:px-12 border-b border-neutral-100 bg-white sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex items-center relative">
+            <!-- Logo -->
+            <div class="flex items-center gap-2">
+                <a href="/admin/dashboard" class="flex items-center gap-2">
+                    <img x-show="activeTheme === 'light'" src="/admin/static/navbar-logo-light.svg" alt="oMLX" class="w-9 h-9">
+                    <img x-show="activeTheme === 'dark'" src="/admin/static/navbar-logo-dark.svg" alt="oMLX" class="w-9 h-9" x-cloak>
+                </a>
+                <div class="flex flex-col gap-0">
+                    <a href="/admin/dashboard" class="brand">oMLX</a>
+                    <a :href="updateAvailable && releaseUrl ? releaseUrl : 'https://github.com/jundot/omlx'" target="_blank"
+                       class="brand__version text-neutral-500 hover:text-neutral-900 transition-colors"
+                       :data-tip="updateAvailable && latestVersion
+                                  ? window.t('navbar.update_available').replace('{version}', latestVersion)
+                                  : window.t('navbar.go_to_github')">
+                        v{{ version }}
+                        <span x-show="updateAvailable" x-cloak
+                              class="inline-block w-1.5 h-1.5 bg-green-500 rounded-full ml-0.5 align-middle"></span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Mobile hamburger button -->
+            <button @click="mobileMenuOpen = !mobileMenuOpen"
+                    class="icon-btn lg:hidden ml-auto">
+                <i x-show="!mobileMenuOpen" data-lucide="menu"></i>
+                <i x-show="mobileMenuOpen" data-lucide="x" x-cloak></i>
+            </button>
+
+            <!-- Center Navigation -->
+            <div class="hidden lg:inline-flex segmented segmented--menus mx-auto xl:absolute xl:left-1/2 xl:-translate-x-1/2"
+                 role="tablist" aria-label="{{ t('navbar.tablist_label') }}"
+                 @keydown="handleMainTabKeydown($event)">
+                <button
+                    @click="setMainTab('status')"
+                    id="tab-status"
+                    :aria-selected="mainTab === 'status'"
+                    :tabindex="mainTab === 'status' ? 0 : -1"
+                    role="tab"
+                    aria-controls="panel-status"
+                    :class="mainTab === 'status'
+                        ? 'segmented__item--active' : ''"
+                    class="segmented__item"
+                >
+                    <i data-lucide="bar-chart-3"></i>
+                    {{ t('navbar.tab.status') }}
+                </button>
+                <button
+                    x-show="globalSettings.server.distributed_inference_active"
+                    x-cloak
+                    @click="setMainTab('cluster')"
+                    role="tab"
+                    id="tab-cluster"
+                    aria-controls="panel-cluster"
+                    :aria-selected="mainTab === 'cluster'"
+                    :tabindex="mainTab === 'cluster' ? 0 : -1"
+                    :class="mainTab === 'cluster'
+                        ? 'segmented__item--active' : ''"
+                    class="segmented__item"
+                >
+                    <i data-lucide="network"></i>
+                    {{ t('navbar.tab.cluster') }}
+                </button>
+                <div class="relative" @mouseenter="modelsDropdown = true" @mouseleave="modelsDropdown = false"
+                     @focusin="modelsDropdown = true"
+                     @focusout="if (!$el.contains($event.relatedTarget)) modelsDropdown = false"
+                     @keydown.escape="modelsDropdown = false">
+                    <button
+                        @click="setMainTab('models')"
+                        role="tab"
+                        id="tab-models"
+                        aria-controls="panel-models"
+                        aria-haspopup="true"
+                        :aria-expanded="modelsDropdown ? 'true' : 'false'"
+                        :aria-selected="mainTab === 'models'"
+                        :tabindex="mainTab === 'models' ? 0 : -1"
+                        :class="mainTab === 'models'
+                            ? 'segmented__item--active' : ''"
+                        class="segmented__item"
+                    >
+                        <i data-lucide="hard-drive-download"></i>
+                        {{ t('navbar.tab.models') }}
+                    </button>
+                    <!-- Download count badge -->
+                    <span x-show="hfTasks.filter(t => t.status === 'downloading' || t.status === 'pending').length > 0"
+                          x-text="hfTasks.filter(t => t.status === 'downloading' || t.status === 'pending').length"
+                          class="absolute -top-1 -right-1 w-4 h-4 bg-neutral-900 text-white text-caption font-semibold rounded-full flex items-center justify-center pointer-events-none"
+                          x-cloak></span>
+                    <!-- Dropdown menu -->
+                    <div
+                        x-show="modelsDropdown"
+                        class="absolute left-1/2 -translate-x-1/2 mt-1.5 w-max min-w-44 menu menu--hover z-50"
+                        x-cloak
+                    >
+                        <button
+                            @click="setModelsTab('manager'); modelsDropdown = false;"
+                            class="menu__item"
+                            :class="mainTab === 'models' && modelsTab === 'manager'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="hard-drive"></i>
+                            {{ t('navbar.dropdown.manager') }}
+                        </button>
+                        <button
+                            @click="setModelsTab('downloader'); modelsDropdown = false;"
+                            class="menu__item"
+                            :class="mainTab === 'models' && modelsTab === 'downloader'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="cloud-download"></i>
+                            {{ t('navbar.dropdown.downloader') }}
+                        </button>
+                        <button
+                            @click="setModelsTab('quantizer'); modelsDropdown = false;"
+                            class="menu__item"
+                            :class="mainTab === 'models' && modelsTab === 'quantizer'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="sparkles"></i>
+                            {{ t('navbar.dropdown.quantizer') }}
+                        </button>
+                        <button
+                            @click="setModelsTab('uploader'); modelsDropdown = false;"
+                            class="menu__item"
+                            :class="mainTab === 'models' && modelsTab === 'uploader'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="cloud-upload"></i>
+                            {{ t('navbar.dropdown.uploader') }}
+                        </button>
+                    </div>
+                </div>
+                <div class="relative" @mouseenter="settingsDropdown = true" @mouseleave="settingsDropdown = false"
+                     @focusin="settingsDropdown = true"
+                     @focusout="if (!$el.contains($event.relatedTarget)) settingsDropdown = false"
+                     @keydown.escape="settingsDropdown = false">
+                    <button
+                        @click="setMainTab('settings')"
+                        role="tab"
+                        id="tab-settings"
+                        aria-controls="panel-settings"
+                        aria-haspopup="true"
+                        :aria-expanded="settingsDropdown ? 'true' : 'false'"
+                        :aria-selected="mainTab === 'settings'"
+                        :tabindex="mainTab === 'settings' ? 0 : -1"
+                        :class="mainTab === 'settings'
+                            ? 'segmented__item--active' : ''"
+                        class="segmented__item"
+                    >
+                        <i data-lucide="settings"></i>
+                        {{ t('navbar.tab.settings') }}
+                        </button>
+                    <div
+                        x-show="settingsDropdown"
+                        class="absolute left-1/2 -translate-x-1/2 mt-1.5 w-max min-w-52 menu menu--hover z-50"
+                        x-cloak
+                    >
+                        <button
+                            @click="setSettingsTab('global'); settingsDropdown = false"
+                            class="menu__item"
+                            :class="mainTab === 'settings' && activeTab === 'global'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="globe"></i>
+                            {{ t('navbar.dropdown.global_settings') }}
+                        </button>
+                        <button
+                            @click="setSettingsTab('models'); settingsDropdown = false"
+                            class="menu__item"
+                            :class="mainTab === 'settings' && activeTab === 'models'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="cpu"></i>
+                            {{ t('navbar.dropdown.model_settings') }}
+                        </button>
+                        <button
+                            @click="setSettingsTab('integrations'); settingsDropdown = false"
+                            class="menu__item"
+                            :class="mainTab === 'settings' && activeTab === 'integrations'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="plug"></i>
+                            {{ t('navbar.dropdown.integration_settings') }}
+                        </button>
+                        <button
+                            @click="setSettingsTab('theme'); settingsDropdown = false"
+                            class="menu__item"
+                            :class="mainTab === 'settings' && activeTab === 'theme'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="palette"></i>
+                            {{ t('navbar.dropdown.theme_settings') }}
+                        </button>
+                    </div>
+                </div>
+                <button
+                    @click="setMainTab('logs')"
+                    role="tab"
+                    id="tab-logs"
+                    aria-controls="panel-logs"
+                    :aria-selected="mainTab === 'logs'"
+                    :tabindex="mainTab === 'logs' ? 0 : -1"
+                    :class="mainTab === 'logs'
+                        ? 'segmented__item--active' : ''"
+                    class="segmented__item"
+                >
+                    <i data-lucide="scroll-text"></i>
+                    {{ t('navbar.tab.logs') }}
+                </button>
+                <div class="relative" @mouseenter="benchDropdown = true" @mouseleave="benchDropdown = false"
+                     @focusin="benchDropdown = true"
+                     @focusout="if (!$el.contains($event.relatedTarget)) benchDropdown = false"
+                     @keydown.escape="benchDropdown = false">
+                    <button
+                        @click="setMainTab('bench')"
+                        role="tab"
+                        id="tab-bench"
+                        aria-controls="panel-bench"
+                        aria-haspopup="true"
+                        :aria-expanded="benchDropdown ? 'true' : 'false'"
+                        :aria-selected="mainTab === 'bench'"
+                        :tabindex="mainTab === 'bench' ? 0 : -1"
+                        :class="mainTab === 'bench'
+                            ? 'segmented__item--active' : ''"
+                        class="segmented__item"
+                    >
+                        <i data-lucide="gauge"></i>
+                        {{ t('navbar.tab.bench') }}
+                    </button>
+                    <div
+                        x-show="benchDropdown"
+                        class="absolute left-1/2 -translate-x-1/2 mt-1.5 w-max min-w-44 menu menu--hover z-50"
+                        x-cloak
+                    >
+                        <button
+                            @click="setBenchTab('throughput'); benchDropdown = false;"
+                            class="menu__item"
+                            :class="mainTab === 'bench' && benchTab === 'throughput'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="zap"></i>
+                            {{ t('navbar.dropdown.performance') }}
+                        </button>
+                        <button
+                            @click="setBenchTab('accuracy'); benchDropdown = false;"
+                            class="menu__item"
+                            :class="mainTab === 'bench' && benchTab === 'accuracy'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="target"></i>
+                            {{ t('navbar.dropdown.accuracy') }}
+                        </button>
+                        <button
+                            @click="setBenchTab('context'); benchDropdown = false;"
+                            class="menu__item"
+                            :class="mainTab === 'bench' && benchTab === 'context'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="ruler"></i>
+                            {{ t('navbar.dropdown.context') }}
+                        </button>
+                    </div>
+                </div>
+                <a
+                    href="/admin/chat"
+                    class="segmented__item"
+                >
+                    <i data-lucide="message-circle"></i>
+                    {{ t('navbar.tab.chat') }}
+                </a>
+            </div>
+
+            <!-- Right: Customize Dashboard + Theme Select + Logout -->
+            <div class="hidden lg:flex items-center gap-2 ml-auto">
+                <!-- Customize Dashboard (status tab, view mode only) -->
+                <button type="button"
+                        x-show="mainTab === 'status' && !dashEditing && dashEditAvailable"
+                        x-cloak
+                        @click="startDashboardEdit()"
+                        class="icon-btn"
+                        :data-tip="window.t('status.layout.customize')"
+                        :aria-label="window.t('status.layout.customize')">
+                    <i data-lucide="settings-2"></i>
+                </button>
+                <!-- Theme Select -->
+                <div class="relative"
+                     @mouseenter="themeDropdown = true"
+                     @mouseleave="themeDropdown = false"
+                     @focusin="themeDropdown = true"
+                     @focusout="if (!$el.contains($event.relatedTarget)) themeDropdown = false"
+                     @keydown.escape="themeDropdown = false">
+                    <button type="button"
+                            @click="themeDropdown = true"
+                            aria-haspopup="true"
+                            aria-controls="dashboard-theme-menu"
+                            :aria-expanded="themeDropdown ? 'true' : 'false'"
+                            class="icon-btn"
+                            :data-tip="theme === 'auto' ? window.t('navbar.theme.auto') : theme === 'light' ? window.t('navbar.theme.light_mode') : window.t('navbar.theme.dark_mode')" :aria-label="theme === 'auto' ? window.t('navbar.theme.auto') : theme === 'light' ? window.t('navbar.theme.light_mode') : window.t('navbar.theme.dark_mode')">
+                        <i data-lucide="sun-moon" x-show="theme === 'auto'"></i>
+                        <i data-lucide="sun" x-show="theme === 'light'"></i>
+                        <i data-lucide="moon" x-show="theme === 'dark'"></i>
+                    </button>
+                    <div
+                        id="dashboard-theme-menu"
+                        x-show="themeDropdown"
+                        class="absolute right-0 mt-1.5 w-64 menu menu--hover z-50"
+                        x-cloak
+                    >
+                        <button
+                            @click="setTheme('auto'); themeDropdown = false"
+                            class="menu__item"
+                            :class="theme === 'auto'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="sun-moon"></i>
+                            {{ t('navbar.theme.auto') }}
+                        </button>
+                        <button
+                            @click="setTheme('light'); themeDropdown = false"
+                            class="menu__item"
+                            :class="theme === 'light'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="sun"></i>
+                            {{ t('navbar.theme.light_mode') }}
+                        </button>
+                        <button
+                            @click="setTheme('dark'); themeDropdown = false"
+                            class="menu__item"
+                            :class="theme === 'dark'
+                                ? 'menu__item--active' : ''"
+                        >
+                            <i data-lucide="moon"></i>
+                            {{ t('navbar.theme.dark_mode') }}
+                        </button>
+                        <div class="border-t border-neutral-200 my-1"></div>
+                        <button
+                            type="button"
+                            @click="setEnhancedReadability(!enhancedReadability)"
+                            :aria-pressed="enhancedReadability ? 'true' : 'false'"
+                            :data-tip="window.t('chat.enhanced_readability_desc')"
+                            class="menu__item"
+                            :class="enhancedReadability
+                                ? 'menu__item--active' : ''">
+                            <i data-lucide="eye"></i>
+                            <span class="flex-1">{{ t('chat.enhanced_readability') }}</span>
+                            <i data-lucide="check" x-show="enhancedReadability" x-cloak></i>
+                        </button>
+                        <button
+                            type="button"
+                            @click="openCustomThemeSettings(); themeDropdown = false"
+                            class="menu__item"
+                        >
+                            <i data-lucide="palette"></i>
+                            <span class="flex-1">{{ t('navbar.theme.customize') }}</span>
+                            <span x-show="customThemeActive" x-cloak class="w-1.5 h-1.5 rounded-full bg-green-500" aria-hidden="true"></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Logout Button -->
+                <button
+                    @click="logout"
+                    class="btn"
+                >
+                    <i data-lucide="log-out"></i>
+                    {{ t('navbar.logout') }}
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile menu -->
+        <div x-show="mobileMenuOpen" x-cloak
+             class="lg:hidden border-t border-neutral-200 px-4 pt-3 pb-2">
+            <div class="max-w-7xl mx-auto space-y-1">
+                <button @click="setMainTab('status'); mobileMenuOpen = false"
+                        :class="mainTab === 'status' ? 'menu__item--active' : ''"
+                        class="menu__item">
+                    <i data-lucide="bar-chart-3"></i>
+                    {{ t('navbar.tab.status') }}
+                </button>
+                <button x-show="globalSettings.server.distributed_inference_active"
+                        x-cloak
+                        @click="setMainTab('cluster'); mobileMenuOpen = false"
+                        :class="mainTab === 'cluster' ? 'menu__item--active' : ''"
+                        class="menu__item">
+                    <i data-lucide="network"></i>
+                    {{ t('navbar.tab.cluster') }}
+                </button>
+                <button @click="setMainTab('models'); mobileMenuOpen = false"
+                        :class="mainTab === 'models' ? 'menu__item--active' : ''"
+                        class="menu__item">
+                    <i data-lucide="hard-drive-download"></i>
+                    {{ t('navbar.tab.models') }}
+                    <span x-show="hfTasks.filter(t => t.status === 'downloading' || t.status === 'pending').length > 0"
+                          x-text="hfTasks.filter(t => t.status === 'downloading' || t.status === 'pending').length"
+                          class="w-4 h-4 bg-neutral-900 text-white text-caption font-semibold rounded-full flex items-center justify-center"
+                          x-cloak></span>
+                </button>
+                <button @click="setMainTab('settings'); mobileMenuOpen = false"
+                        :class="mainTab === 'settings' ? 'menu__item--active' : ''"
+                        class="menu__item">
+                    <i data-lucide="settings"></i>
+                    {{ t('navbar.tab.settings') }}
+                </button>
+                <button @click="setMainTab('logs'); mobileMenuOpen = false"
+                        :class="mainTab === 'logs' ? 'menu__item--active' : ''"
+                        class="menu__item">
+                    <i data-lucide="scroll-text"></i>
+                    {{ t('navbar.tab.logs') }}
+                </button>
+                <button @click="setMainTab('bench'); mobileMenuOpen = false"
+                        :class="mainTab === 'bench' ? 'menu__item--active' : ''"
+                        class="menu__item">
+                    <i data-lucide="gauge"></i>
+                    {{ t('navbar.tab.bench') }}
+                </button>
+                <a href="/admin/chat"
+                   class="menu__item">
+                    <i data-lucide="message-circle"></i>
+                    {{ t('navbar.tab.chat') }}
+                </a>
+                <button x-show="mainTab === 'status' && !dashEditing && dashEditAvailable"
+                        x-cloak
+                        @click="startDashboardEdit(); mobileMenuOpen = false"
+                        class="menu__item">
+                    <i data-lucide="settings-2"></i>
+                    {{ t('status.layout.customize') }}
+                </button>
+                <div class="border-t border-neutral-200 pt-2 mt-2 flex items-center justify-between px-2">
+                    <div class="flex items-center gap-1">
+                        <button @click="setTheme('auto')"
+                                class="icon-btn"
+                                :class="theme === 'auto' ? 'icon-btn--active' : ''"
+                                :data-tip="window.t('navbar.theme.auto')" :aria-label="window.t('navbar.theme.auto')">
+                            <i data-lucide="sun-moon"></i>
+                        </button>
+                        <button @click="setTheme('light')"
+                                class="icon-btn"
+                                :class="theme === 'light' ? 'icon-btn--active' : ''"
+                                :data-tip="window.t('navbar.theme.light_mode')" :aria-label="window.t('navbar.theme.light_mode')">
+                            <i data-lucide="sun"></i>
+                        </button>
+                        <button @click="setTheme('dark')"
+                                class="icon-btn"
+                                :class="theme === 'dark' ? 'icon-btn--active' : ''"
+                                :data-tip="window.t('navbar.theme.dark_mode')" :aria-label="window.t('navbar.theme.dark_mode')">
+                            <i data-lucide="moon"></i>
+                        </button>
+                    </div>
+                    <button @click="logout"
+                            class="btn">
+                        <i data-lucide="log-out"></i>
+                        {{ t('navbar.logout') }}
+                    </button>
+                </div>
+                <button
+                    type="button"
+                    @click="setEnhancedReadability(!enhancedReadability)"
+                    :aria-pressed="enhancedReadability ? 'true' : 'false'"
+                    :data-tip="window.t('chat.enhanced_readability_desc')"
+                    class="menu__item"
+                    :class="enhancedReadability
+                        ? 'menu__item--active' : ''">
+                    <i data-lucide="eye"></i>
+                    <span class="flex-1 text-left">{{ t('chat.enhanced_readability') }}</span>
+                    <i data-lucide="check" x-show="enhancedReadability" x-cloak></i>
+                </button>
+                <button
+                    type="button"
+                    @click="openCustomThemeSettings(); mobileMenuOpen = false"
+                    class="menu__item"
+                >
+                    <i data-lucide="palette"></i>
+                    <span class="flex-1 text-left">{{ t('navbar.theme.customize') }}</span>
+                    <span x-show="customThemeActive" x-cloak class="w-1.5 h-1.5 rounded-full bg-green-500" aria-hidden="true"></span>
+                </button>
+            </div>
+        </div>
+    </nav>
